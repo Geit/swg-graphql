@@ -8,7 +8,7 @@ import { ApolloServerPluginInlineTrace } from '@apollo/server/plugin/inlineTrace
 import { expressMiddleware } from '@as-integrations/express5';
 import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHttpServer';
 import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
-import { GraphQLError } from 'graphql';
+import { execute, GraphQLError } from 'graphql';
 import { buildSchema, NonEmptyArray } from 'type-graphql';
 import { Container } from 'typedi';
 import { WebSocketServer } from 'ws';
@@ -22,13 +22,21 @@ import { mergeWith } from 'lodash';
 import { ZodError } from 'zod';
 import { glob } from 'glob';
 
-import { PORT, DISABLE_AUTH, WS_PER_MESSAGE_DEFLATE, WS_DEFLATE_LEVEL, WS_DEFLATE_CONCURRENCY } from './config';
+import {
+  PORT,
+  DISABLE_AUTH,
+  WS_PER_MESSAGE_DEFLATE,
+  WS_DEFLATE_LEVEL,
+  WS_DEFLATE_CONCURRENCY,
+  ORA_QUERY_TIMEOUT_MS,
+} from './config';
 import { checkKibanaToken } from './context/kibana-auth';
 import { ContextType } from './context/types';
 import { getRequestContext } from './context';
 import { Module, ModuleExports } from './moduleTypes';
 import { AccountService } from './services/AccountService';
 import { setInProcessGqlSchema } from './services/inProcessGqlClient';
+import { withDbCallTimeout } from './services/dbCallTimeout';
 import { isPresent } from './utils/utility-types';
 import { customAuthChecker, installAuthRegistry } from './auth';
 import { loadApiKeys } from './context/api-key-auth';
@@ -154,6 +162,8 @@ async function bootstrap() {
 
   app.use(
     GQL_PATH,
+    // Database time limit for the whole request. Must come after the body parser.
+    (_req, _res, next) => withDbCallTimeout(ORA_QUERY_TIMEOUT_MS, next),
     expressMiddleware(server, {
       context: getRequestContext,
     })
@@ -216,6 +226,8 @@ async function bootstrap() {
   const websocketServer = useServer<{ authToken?: string }, { authToken: string }>(
     {
       schema,
+      // Database time limit for queries and mutations; subscription events aren't limited.
+      execute: args => withDbCallTimeout(ORA_QUERY_TIMEOUT_MS, () => execute(args)),
       context: ctx => {
         if (DISABLE_AUTH) return;
 

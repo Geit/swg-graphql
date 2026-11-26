@@ -108,6 +108,29 @@ describe('ServerObjectResolver', () => {
         excludeDeleted: true,
       });
     });
+
+    it('should pass pruneDeleted through for a recursive walk', async () => {
+      mockObjectService.getMany.mockResolvedValue([]);
+
+      await resolver.contents(createMockObject({ id: '12345' }), 200, false, true, true);
+
+      expect(mockObjectService.getMany).toHaveBeenCalledWith({
+        containedByIdRecursive: '12345',
+        pruneDeleted: true,
+        limit: 200,
+        excludeDeleted: false,
+      });
+    });
+
+    it('should not pass pruneDeleted when not recursive', async () => {
+      mockObjectService.getMany.mockResolvedValue([]);
+
+      await resolver.contents(createMockObject({ id: '12345' }), 500, false, false, true);
+
+      const [filters] = mockObjectService.getMany.mock.calls[0];
+      expect(filters).toEqual({ containedById: '12345', limit: 500, excludeDeleted: false });
+      expect(filters).not.toHaveProperty('pruneDeleted');
+    });
   });
 
   describe('template', () => {

@@ -6,6 +6,8 @@ import { saveDocument } from '../utils/saveDocuments';
 import { ResourceTypeDocument } from '../types';
 import { GetResourceListingDocument, GetResourceListingQuery } from '../gqlSdk';
 
+import { INDEXER_QUERY_OPTIONS } from '.';
+
 export type JobLogger = (message: string) => Promise<number>;
 
 export interface IndexResourcesJob {
@@ -32,10 +34,14 @@ async function indexPageOfResources(log: JobLogger, limit = RESOURCES_PER_PAGE, 
   const timer = createJobTimer(log);
 
   const resourceListingResult = await timer.time('fetchResources', () =>
-    runQuery(GetResourceListingDocument, {
-      limit,
-      offset,
-    })
+    runQuery(
+      GetResourceListingDocument,
+      {
+        limit,
+        offset,
+      },
+      INDEXER_QUERY_OPTIONS
+    )
   );
 
   const resources = resourceListingResult.resources.results;

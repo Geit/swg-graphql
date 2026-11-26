@@ -8,6 +8,8 @@ import { IServerObject, UnenrichedServerObject, Account, PlayerCreatureObject } 
 import { ResourceType, ResourceTypeResult } from '../types/ResourceType';
 import TAGIFY from '../utils/tagify';
 
+import { PRUNE_DELETED_DESCRIPTION } from './ServerObjectResolver';
+
 import { PERMISSIONS } from '@core/auth';
 
 @ObjectType()
@@ -19,6 +21,13 @@ class RecentLoginsResult {
   @Authorized([PERMISSIONS.OBJECTS_READ])
   results: PlayerCreatureObject[];
 }
+
+const CONTAINED_BY_ID_RECURSIVE_DESCRIPTION =
+  'Return everything below this object in the containment tree, not including the object itself. Creatures and ' +
+  'vendors below it are left out along with their contents, but the object itself is not checked: a creature or ' +
+  'vendor here returns all of its contents, so check its type first. `excludeDeleted` and `limit` apply after the ' +
+  'walk, so use `pruneDeleted` to keep it small. Each database round trip is limited to ORA_QUERY_TIMEOUT_MS ' +
+  '(15 s by default); a walk that runs over is cancelled and fails with a DB_QUERY_TIMEOUT error.';
 
 @Service()
 @Resolver()
@@ -43,8 +52,14 @@ export class RootResolver {
     @Arg('excludeDeleted', { defaultValue: false }) excludeDeleted: boolean,
     @Arg('objectIds', () => [ID], { nullable: true }) objectIds?: string[],
     @Arg('loadsWithIds', () => [ID], { nullable: true }) loadsWithIds?: string[],
-    @Arg('containedByIdRecursive', () => ID, { nullable: true }) containedByIdRecursive?: string,
-    @Arg('searchText', { nullable: true }) searchText?: string
+    @Arg('containedByIdRecursive', () => ID, { nullable: true, description: CONTAINED_BY_ID_RECURSIVE_DESCRIPTION })
+    containedByIdRecursive?: string,
+    @Arg('searchText', { nullable: true }) searchText?: string,
+    @Arg('pruneDeleted', {
+      defaultValue: false,
+      description: `Only applies with \`containedByIdRecursive\`. ${PRUNE_DELETED_DESCRIPTION}`,
+    })
+    pruneDeleted?: boolean
   ): Promise<Partial<UnenrichedServerObject[]> | null> {
     return this.objectService.getMany({
       searchText,
@@ -53,6 +68,7 @@ export class RootResolver {
       objectIds,
       loadsWithIds,
       containedByIdRecursive,
+      pruneDeleted,
     });
   }
 

@@ -10,6 +10,9 @@ import { pruneStaleDocuments, PruneStaleDocumentsJob } from './pruneStaleDocumen
 
 export const GALAXY_SEARCH_QUEUE_NAME = 'galaxySearch' as const;
 
+/** Indexing must always complete, so it runs without the database time limit. */
+export const INDEXER_QUERY_OPTIONS = { dbCallTimeoutMs: 0 };
+
 export type GalaxySearchJobs = CheckRecentLoginsJob | IndexObjectJob | IndexResourcesJob | PruneStaleDocumentsJob;
 
 type QueueJobNames = GalaxySearchJobs['jobName'];

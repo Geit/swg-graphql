@@ -8,7 +8,7 @@ import { AccountDocument, ObjectDocument, SearchDocument } from '../types';
 import { GetLoadingWithObjectDetailsDocument } from '../gqlSdk';
 import { stripUGCModifiers } from '../utils/stripUgcModifiers';
 
-import { createGalaxySearchQueue, GalaxySearchJobs } from '.';
+import { createGalaxySearchQueue, GalaxySearchJobs, INDEXER_QUERY_OPTIONS } from '.';
 
 export interface IndexObjectJob {
   jobName: 'indexObject';
@@ -27,11 +27,15 @@ export async function indexObject(job: Job<GalaxySearchJobs>) {
   await log(`Indexing object ${objectId}`);
 
   const getObjectDetailResult = await timer.time('fetchObjectDetails', () =>
-    runQuery(GetLoadingWithObjectDetailsDocument, {
-      excludeDeleted: true,
-      limit: 10000,
-      rootId: objectId,
-    })
+    runQuery(
+      GetLoadingWithObjectDetailsDocument,
+      {
+        excludeDeleted: true,
+        limit: 10000,
+        rootId: objectId,
+      },
+      INDEXER_QUERY_OPTIONS
+    )
   );
 
   const rootResults = getObjectDetailResult.root ?? [];

@@ -5,8 +5,10 @@ import { chunk } from 'lodash';
 import { ServerObject, TAG_TO_TYPE_MAP } from '../types';
 import { PlayerCreatureObject } from '../types/PlayerCreatureObject';
 import TAGIFY from '../utils/tagify';
+import { ORA_QUERY_TIMEOUT_MS } from '../config';
 
 import knexDb from './db';
+import { withDefaultDbCallTimeout } from './dbCallTimeout';
 import { TangibleObjectRecord } from './TangibleObjectService';
 
 /**
@@ -52,11 +54,31 @@ interface ServerObjectRecord {
   OBJECT_SCALE: number | null;
 }
 
+/**
+ * Values of OBJECTS.DELETED, from DeleteReasons in the game server's ServerObject.h.
+ */
+const DELETE_REASON = {
+  NOT_DELETED: 0,
+  CHARACTER_DELETED: 6,
+  CONTAINER_DELETED: 7,
+  HOUSE: 13,
+} as const;
+
+/**
+ * CONNECT BY condition for `pruneDeleted`: walk live rows and rows deleted with their container. House and
+ * CharacterDeleted cascades keep the container's reason instead of using ContainerDeleted.
+ */
+const PRUNE_DELETED_WALK_CONDITION =
+  `(NVL(DELETED, ${DELETE_REASON.NOT_DELETED}) IN (${DELETE_REASON.NOT_DELETED}, ${DELETE_REASON.CONTAINER_DELETED})` +
+  ` OR (DELETED IN (${DELETE_REASON.CHARACTER_DELETED}, ${DELETE_REASON.HOUSE}) AND DELETED = PRIOR DELETED))`;
+
 interface GetManyFilters {
   excludeDeleted?: boolean;
   limit?: number;
   containedById: string;
   containedByIdRecursive: string;
+  /** Only used with `containedByIdRecursive`: see {@link PRUNE_DELETED_WALK_CONDITION}. */
+  pruneDeleted?: boolean;
   loadsWithIds: string[];
   searchText: string;
   objectIds: string[];
@@ -76,11 +98,18 @@ export class ServerObjectService {
     }
 
     if (filters.containedByIdRecursive) {
+      // Excludes creatures and vendors below the root, but not the root itself.
+      const walkConditions = [
+        'PRIOR OBJECT_ID = CONTAINED_BY',
+        `TYPE_ID != ${TAGIFY('CREO')}`,
+        "NOT script_list LIKE '%terminal.vendor%'",
+      ];
+
+      if (filters.pruneDeleted) walkConditions.push(PRUNE_DELETED_WALK_CONDITION);
+
       query
         .whereRaw(
-          `OBJECT_ID in (SELECT OBJECT_ID FROM SWG.OBJECTS CONNECT BY PRIOR OBJECT_ID = CONTAINED_BY AND TYPE_ID != ${TAGIFY(
-            'CREO'
-          )} AND NOT script_list LIKE '%terminal.vendor%' START WITH OBJECT_ID = ?)`,
+          `OBJECT_ID in (SELECT OBJECT_ID FROM SWG.OBJECTS CONNECT BY ${walkConditions.join(' AND ')} START WITH OBJECT_ID = ?)`,
           filters.containedByIdRecursive
         )
         // Exclude the object we're directly searching for - we only want the children
@@ -138,20 +167,23 @@ export class ServerObjectService {
     return query;
   }
 
-  async getMany(filters: Partial<GetManyFilters>) {
-    const query = this.prepareManyQuery(filters);
+  getMany(filters: Partial<GetManyFilters>) {
+    const query = this.prepareManyQuery(filters).limit(filters.limit ?? 50);
 
-    query.limit(filters.limit ?? 50);
-
-    const objects = await query;
-
-    return objects?.map(ServerObjectService.convertRecordToObject);
+    return ServerObjectService.limitRecursiveWalk(filters, () =>
+      query.then(records => records.map(ServerObjectService.convertRecordToObject))
+    );
   }
 
-  async countMany(filters: Partial<GetManyFilters>) {
-    const query = this.prepareManyQuery(filters);
-    const objects = await query.count('OBJECT_ID', { as: 'count' });
-    return Number(objects[0].count);
+  countMany(filters: Partial<GetManyFilters>) {
+    const query = this.prepareManyQuery(filters).count('OBJECT_ID', { as: 'count' });
+
+    return ServerObjectService.limitRecursiveWalk(filters, () => query.then(rows => Number(rows[0].count)));
+  }
+
+  /** The recursive walk gets the query time limit unless the caller has already set one. */
+  private static limitRecursiveWalk<T>(filters: Partial<GetManyFilters>, run: () => Promise<T>): Promise<T> {
+    return filters.containedByIdRecursive ? withDefaultDbCallTimeout(ORA_QUERY_TIMEOUT_MS, run) : run();
   }
 
   private static convertRecordToObject(record: ServerObjectRecord): Omit<ServerObject, 'contents' | 'objVars'> {

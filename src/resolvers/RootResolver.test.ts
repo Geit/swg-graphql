@@ -83,6 +83,19 @@ describe('RootResolver', () => {
         containedByIdRecursive: '444',
       });
     });
+
+    it('should pass pruneDeleted through for a recursive walk', async () => {
+      await resolver.objects(200, false, undefined, undefined, '444', undefined, true);
+
+      expect(mockObjectService.getMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          containedByIdRecursive: '444',
+          limit: 200,
+          excludeDeleted: false,
+          pruneDeleted: true,
+        })
+      );
+    });
   });
 
   describe('account', () => {

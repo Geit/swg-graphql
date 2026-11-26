@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import { ORA_QUERY_TIMEOUT_MS } from '../config';
+
 import { ServerObjectService } from './ServerObjectService';
+import { getDbCallTimeout, withDbCallTimeout } from './dbCallTimeout';
 import { tracker } from './__mocks__/db';
 
 vi.mock('./db');
@@ -118,6 +121,107 @@ describe('ServerObjectService', () => {
       expect(result[0].location).toEqual([100.5, 200.5, 300.5]);
       expect(result[0].scene).toBe('tatooine');
       expect(result[0].scriptList).toEqual(['script1', 'script2']);
+    });
+  });
+
+  describe('containedByIdRecursive', () => {
+    /** The CONNECT BY clause of the recursive subquery, i.e. the conditions each walked row must meet. */
+    const walkConditions = (sql: string) => sql.slice(sql.indexOf('CONNECT BY'), sql.indexOf('START WITH'));
+
+    it('should walk the containment tree below the root, leaving out creatures and vendors', async () => {
+      tracker.on.select('OBJECTS').response([]);
+
+      await service.getMany({ containedByIdRecursive: '12345' });
+
+      const query = tracker.history.select[0];
+      expect(walkConditions(query.sql)).toBe(
+        "CONNECT BY PRIOR OBJECT_ID = CONTAINED_BY AND TYPE_ID != 1129465679 AND NOT script_list LIKE '%terminal.vendor%' "
+      );
+      expect(query.sql).toContain('START WITH OBJECT_ID = ?)');
+      // Once for START WITH, once to leave the root itself out of the results
+      expect(query.bindings.filter(binding => binding === '12345')).toHaveLength(2);
+    });
+
+    it('should walk deleted objects by default', async () => {
+      tracker.on.select('OBJECTS').response([]);
+
+      await service.getMany({ containedByIdRecursive: '12345', excludeDeleted: true });
+
+      const query = tracker.history.select[0];
+      expect(walkConditions(query.sql)).not.toContain('DELETED');
+      // excludeDeleted only filters the results, after the walk
+      expect(query.sql).toContain('"DELETED_DATE" is null');
+    });
+
+    it('should only walk live objects and those deleted with their container when pruneDeleted is set', async () => {
+      tracker.on.select('OBJECTS').response([]);
+
+      await service.getMany({ containedByIdRecursive: '12345', pruneDeleted: true });
+
+      const walk = walkConditions(tracker.history.select[0].sql);
+      expect(walk).toContain('TYPE_ID != 1129465679');
+      expect(walk).toContain('AND (NVL(DELETED, 0) IN (0, 7) OR (DELETED IN (6, 13) AND DELETED = PRIOR DELETED))');
+    });
+
+    it('should ignore pruneDeleted without containedByIdRecursive', async () => {
+      tracker.on.select('OBJECTS').response([]);
+
+      await service.getMany({ containedById: '12345', pruneDeleted: true });
+
+      expect(tracker.history.select[0].sql).not.toContain('DELETED');
+    });
+
+    it('should run the walk under the query time limit', async () => {
+      let limitDuringQuery: number | undefined;
+      tracker.on.select('OBJECTS').response(() => {
+        limitDuringQuery = getDbCallTimeout();
+        return [];
+      });
+
+      await service.getMany({ containedByIdRecursive: '12345' });
+
+      expect(ORA_QUERY_TIMEOUT_MS).toBeGreaterThan(0);
+      expect(limitDuringQuery).toBe(ORA_QUERY_TIMEOUT_MS);
+    });
+
+    it('should keep a limit the caller has already set', async () => {
+      let limitDuringQuery: number | undefined;
+      tracker.on.select('OBJECTS').response(() => {
+        limitDuringQuery = getDbCallTimeout();
+        return [];
+      });
+
+      await withDbCallTimeout(0, () => service.getMany({ containedByIdRecursive: '12345' }));
+
+      expect(limitDuringQuery).toBe(0);
+    });
+
+    it('should not add a time limit to other queries', async () => {
+      let limitDuringQuery: number | undefined;
+      tracker.on.select('OBJECTS').response(() => {
+        limitDuringQuery = getDbCallTimeout();
+        return [];
+      });
+
+      await service.getMany({ containedById: '12345' });
+
+      expect(limitDuringQuery).toBe(0);
+    });
+
+    it('should count with the same walk and time limit', async () => {
+      let limitDuringQuery: number | undefined;
+      tracker.on.select('OBJECTS').response(() => {
+        limitDuringQuery = getDbCallTimeout();
+        return [{ count: 3 }];
+      });
+
+      const result = await service.countMany({ containedByIdRecursive: '12345', pruneDeleted: true });
+
+      const query = tracker.history.select[0];
+      expect(result).toBe(3);
+      expect(query.sql).toContain('count("OBJECT_ID")');
+      expect(walkConditions(query.sql)).toContain('DELETED = PRIOR DELETED');
+      expect(limitDuringQuery).toBe(ORA_QUERY_TIMEOUT_MS);
     });
   });
 

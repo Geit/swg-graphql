@@ -48,6 +48,15 @@ export const ORA_POOL_MIN = parseInt(process.env.ORA_POOL_MIN ?? '') || 2;
 export const ORA_POOL_MAX = parseInt(process.env.ORA_POOL_MAX ?? '') || 5;
 
 /**
+ * Limit in ms for each Oracle round trip made by a GraphQL operation or a recursive containment walk. Calls that run
+ * over are cancelled and fail with DB_QUERY_TIMEOUT. galaxySearch indexing is exempt. 0 disables.
+ */
+export const ORA_QUERY_TIMEOUT_MS = (() => {
+  const parsed = parseInt(process.env.ORA_QUERY_TIMEOUT_MS ?? '');
+  return Number.isNaN(parsed) ? 15_000 : Math.max(0, parsed);
+})();
+
+/**
  * The port to expose the GraphQL server on.
  */
 export const PORT = parseInt(process.env.PORT ?? '4000');

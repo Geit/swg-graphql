@@ -10,6 +10,12 @@ import { PropertyListIds } from '../types/PropertyList';
 import { CrcLookupService } from '../services/CrcLookupService';
 import { StringFileLoader } from '../services/StringFileLoader';
 
+export const PRUNE_DELETED_DESCRIPTION =
+  'When true, the recursive walk only follows objects that are not deleted or were deleted together with their ' +
+  'container: ContainerDeleted (7) objects, and House (13) or CharacterDeleted (6) objects whose container was ' +
+  'deleted for the same reason. Objects deleted for any other reason are not returned, and nothing below them is ' +
+  'walked. Defaults to false, which walks every object below the root.';
+
 @Resolver(() => IServerObject)
 @Service()
 export class ServerObjectResolver implements ResolverInterface<ServerObject> {
@@ -38,10 +44,15 @@ export class ServerObjectResolver implements ResolverInterface<ServerObject> {
     @Root() object: IServerObject,
     @Arg('limit', () => Int, { defaultValue: 500 }) limit: number,
     @Arg('excludeDeleted', { defaultValue: false }) excludeDeleted: boolean,
-    @Arg('recursive', { defaultValue: false }) recursive: boolean
+    @Arg('recursive', { defaultValue: false }) recursive: boolean,
+    @Arg('pruneDeleted', {
+      defaultValue: false,
+      description: `Only applies with \`recursive: true\`. ${PRUNE_DELETED_DESCRIPTION}`,
+    })
+    pruneDeleted?: boolean
   ): Promise<UnenrichedServerObject[]> {
     return this.objectService.getMany({
-      ...(recursive ? { containedByIdRecursive: object.id } : { containedById: object.id }),
+      ...(recursive ? { containedByIdRecursive: object.id, pruneDeleted } : { containedById: object.id }),
       limit,
       excludeDeleted,
     });

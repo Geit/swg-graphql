@@ -22,13 +22,16 @@ import {
   ORA_USE_THIN_CLIENT,
 } from '../config';
 
+import { TimeoutAwareOracledbClient } from './TimeoutAwareOracledbClient';
+
 if (!ORA_USE_THIN_CLIENT) oracledb.initOracleClient();
 
 /**
- * Creates a simple Knex object connected to our Oracle DB.
+ * Creates a simple Knex object connected to our Oracle DB. Queries honour the round-trip limit set with
+ * `withDbCallTimeout` (see dbCallTimeout.ts).
  */
 const defaultDbConnector = knex({
-  client: 'oracledb',
+  client: TimeoutAwareOracledbClient,
   connection: {
     host: ORA_HOST,
     user: ORA_USER,
@@ -45,7 +48,7 @@ const defaultDbConnector = knex({
 
 export const loginDb = ENABLE_SEPARATE_LOGIN_DB
   ? knex({
-      client: 'oracledb',
+      client: TimeoutAwareOracledbClient,
       connection: {
         host: ORA_LOGIN_HOST,
         user: ORA_LOGIN_USER,

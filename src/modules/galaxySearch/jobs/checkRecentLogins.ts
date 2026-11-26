@@ -4,7 +4,7 @@ import { runQuery } from '@core/services/inProcessGqlClient';
 
 import { GetRecentLoginsDocument } from '../gqlSdk';
 
-import { createGalaxySearchQueue, GalaxySearchJobs } from '.';
+import { createGalaxySearchQueue, GalaxySearchJobs, INDEXER_QUERY_OPTIONS } from '.';
 
 export interface CheckRecentLoginsJob {
   jobName: 'checkRecentLogins';
@@ -23,11 +23,15 @@ export async function checkRecentLogins(job: Job<GalaxySearchJobs>) {
   await log(`Checking recent logins within last ${loginsWithLastSecs}s (limit=${limit}, offset=${offset})`);
 
   const getRecentLoginResult = await timer.time('fetchRecentLogins', () =>
-    runQuery(GetRecentLoginsDocument, {
-      durationSeconds: loginsWithLastSecs,
-      limit,
-      offset,
-    })
+    runQuery(
+      GetRecentLoginsDocument,
+      {
+        durationSeconds: loginsWithLastSecs,
+        limit,
+        offset,
+      },
+      INDEXER_QUERY_OPTIONS
+    )
   );
 
   const characters = getRecentLoginResult.recentLogins.results;
