@@ -20,7 +20,7 @@ const galaxySearchModule: Module = async () => {
 
   const { queues, shutdown } = await startJobs();
 
-  const resolvers: NonEmptyArray<string> = [`${__dirname}/resolvers/*.{js,ts}`];
+  const resolvers: NonEmptyArray<string> = [`${__dirname}/resolvers/!(*.test).{js,ts}`];
 
   return { moduleName: 'Galaxy Search', auth: galaxySearchAuth, queues, resolvers, shutdown };
 };

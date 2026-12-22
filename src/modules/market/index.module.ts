@@ -32,7 +32,7 @@ const marketModule: Module = async () => {
 
   const { queues, shutdown } = await startJobs();
 
-  const resolvers: NonEmptyArray<string> = [`${__dirname}/resolvers/*.{js,ts}`];
+  const resolvers: NonEmptyArray<string> = [`${__dirname}/resolvers/!(*.test).{js,ts}`];
 
   return { moduleName: 'Market Search', auth: marketAuth, queues, resolvers, shutdown };
 };
