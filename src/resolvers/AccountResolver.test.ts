@@ -13,6 +13,7 @@ describe('AccountResolver', () => {
   let resolver: AccountResolver;
   let mockAccountService: {
     getAllCharactersForAccount: ReturnType<typeof vi.fn>;
+    getRecordedCharacterIdsForAccount: ReturnType<typeof vi.fn>;
     getAccountNameFromStationId: ReturnType<typeof vi.fn>;
     getAllOneTimeEvents: ReturnType<typeof vi.fn>;
     getAllOneTimeItems: ReturnType<typeof vi.fn>;
@@ -31,6 +32,7 @@ describe('AccountResolver', () => {
   beforeEach(() => {
     mockAccountService = {
       getAllCharactersForAccount: vi.fn().mockResolvedValue([]),
+      getRecordedCharacterIdsForAccount: vi.fn().mockResolvedValue([]),
       getAccountNameFromStationId: vi.fn().mockResolvedValue(null),
       getAllOneTimeEvents: vi.fn().mockResolvedValue([]),
       getAllOneTimeItems: vi.fn().mockResolvedValue([]),
@@ -76,8 +78,31 @@ describe('AccountResolver', () => {
       expect(mockObjectService.getMany).toHaveBeenCalledWith({
         excludeDeleted: false,
         objectIds: ['111', '222'],
+        limit: 2,
       });
       expect(result).toEqual(mockObjects);
+    });
+
+    it('should include deleted characters which the login server no longer lists', async () => {
+      mockAccountService.getAllCharactersForAccount.mockResolvedValue([{ OBJECT_ID: 111 }]);
+      mockAccountService.getRecordedCharacterIdsForAccount.mockResolvedValue(['111', '222']);
+
+      await resolver.characters(createMockAccount(12345), false);
+
+      expect(mockAccountService.getRecordedCharacterIdsForAccount).toHaveBeenCalledWith(12345);
+      expect(mockObjectService.getMany).toHaveBeenCalledWith({
+        excludeDeleted: false,
+        objectIds: ['111', '222'],
+        limit: 2,
+      });
+    });
+
+    it('should not look up recorded characters when deleted ones are excluded', async () => {
+      mockAccountService.getAllCharactersForAccount.mockResolvedValue([{ OBJECT_ID: 111 }]);
+
+      await resolver.characters(createMockAccount(12345), true);
+
+      expect(mockAccountService.getRecordedCharacterIdsForAccount).not.toHaveBeenCalled();
     });
 
     it('should filter out null characters', async () => {
@@ -90,6 +115,7 @@ describe('AccountResolver', () => {
       expect(mockObjectService.getMany).toHaveBeenCalledWith({
         excludeDeleted: true,
         objectIds: ['111', '333'],
+        limit: 2,
       });
     });
   });

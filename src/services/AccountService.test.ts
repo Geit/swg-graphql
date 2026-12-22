@@ -46,6 +46,19 @@ describe('AccountService', () => {
     });
   });
 
+  describe('getRecordedCharacterIdsForAccount', () => {
+    it('should query PLAYERS with station ID and return string IDs', async () => {
+      tracker.on.select('PLAYERS').response([{ CHARACTER_OBJECT: 12345 }, { CHARACTER_OBJECT: 67890 }]);
+
+      const result = await service.getRecordedCharacterIdsForAccount(1001);
+
+      const query = tracker.history.select[0];
+      expect(query.sql).toContain('PLAYERS');
+      expect(query.bindings).toContain(1001);
+      expect(result).toEqual(['12345', '67890']);
+    });
+  });
+
   describe('getAllOneTimeEvents', () => {
     it('should query ACCOUNT_REWARD_EVENTS and transform results', async () => {
       const mockDate = new Date('2024-01-15');

@@ -8,7 +8,6 @@ import db, { loginDb } from './db';
 /**
  * Derived from the PLAYERS table.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 interface PlayerRecord {
   CHARACTER_OBJECT: string;
   STATION_ID: number | null;
@@ -71,6 +70,19 @@ export class AccountService {
       .where('STATION_ID', stationId);
 
     return characters;
+  }
+
+  /**
+   * Object IDs of every character the game DB has recorded for an account. Unlike the login server's
+   * character list, this includes deleted characters until they're purged.
+   */
+  async getRecordedCharacterIdsForAccount(stationId: number) {
+    const players = await this.db
+      .select('CHARACTER_OBJECT')
+      .from<PlayerRecord>('PLAYERS')
+      .where('STATION_ID', stationId);
+
+    return players.map(player => String(player.CHARACTER_OBJECT));
   }
 
   async getAllOneTimeEvents(stationId: number) {

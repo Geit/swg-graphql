@@ -67,11 +67,16 @@ export class AccountResolver implements ResolverInterface<Account> {
     @Root() account: UnenrichedAccount,
     @Arg('excludeDeleted', { defaultValue: false }) excludeDeleted: boolean
   ) {
-    const characters = await this.accountService.getAllCharactersForAccount(account.id);
+    // The login server only lists characters which can still be played, so deleted ones come from the game DB.
+    const [characters, recordedCharacterIds] = await Promise.all([
+      this.accountService.getAllCharactersForAccount(account.id),
+      excludeDeleted ? [] : this.accountService.getRecordedCharacterIdsForAccount(account.id),
+    ]);
 
-    const characterIds = characters.filter(isPresent).map(char => String(char.OBJECT_ID));
+    const loginCharacterIds = characters.filter(isPresent).map(char => String(char.OBJECT_ID));
+    const objectIds = [...new Set([...loginCharacterIds, ...recordedCharacterIds])];
 
-    return this.objectService.getMany({ excludeDeleted, objectIds: characterIds });
+    return this.objectService.getMany({ excludeDeleted, objectIds, limit: Math.max(objectIds.length, 1) });
   }
 
   @FieldResolver()

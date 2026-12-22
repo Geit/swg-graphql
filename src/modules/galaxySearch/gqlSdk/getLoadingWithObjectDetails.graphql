@@ -38,7 +38,7 @@ fragment IndexedObjectFields on IServerObject {
     account {
       id
       accountName
-      characters {
+      characters(excludeDeleted: true) {
         id
         name
       }

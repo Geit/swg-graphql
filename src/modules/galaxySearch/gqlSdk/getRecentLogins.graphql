@@ -8,7 +8,7 @@ query getRecentLogins($durationSeconds: Int, $limit: Int, $offset: Int) {
     results {
       id
       account {
-        characters {
+        characters(excludeDeleted: true) {
           id
         }
       }
